@@ -1,0 +1,27 @@
+# ---------- Autoscaling do backend ----------
+# Mantém a média de uso de CPU em ~50% do "request" (100m => 50m por Pod).
+# Depende do metrics-server (já vem instalado no k3s/k3d).
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: backend
+  labels:
+    app.kubernetes.io/name: backend
+    app.kubernetes.io/part-of: guess-game
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: backend
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 50
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 60   # padrão é 300s; reduzido para a demonstração

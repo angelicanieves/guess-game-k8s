@@ -1,0 +1,35 @@
+# Ponto único de configuração do deploy:  kubectl apply -k k8s
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: guess-game
+
+resources:
+  - namespace.yaml
+  - secret.yaml
+  - db.yaml
+  - backend.yaml
+  - hpa.yaml
+  - frontend.yaml
+
+# ConfigMaps gerados a partir de arquivos. O nome ganha um hash do conteúdo,
+# então alterar a configuração provoca um novo rollout dos Pods automaticamente.
+configMapGenerator:
+  - name: nginx-conf
+    files:
+      - default.conf=config/nginx-default.conf
+  - name: db-init
+    files:
+      - init.sql=config/init.sql
+
+# Imagens e versões: para atualizar um componente, troque a tag aqui
+# e rode "kubectl apply -k k8s" novamente.
+images:
+  - name: guess-game-backend
+    newName: angelicanieves/guess-game-backend
+    newTag: "1.0.0"
+  - name: guess-game-frontend
+    newName: angelicanieves/guess-game-frontend
+    newTag: "1.0.0"
+  - name: postgres
+    newTag: "16"

@@ -1,0 +1,48 @@
+# Usuário do Docker Hub onde estão as imagens guess-game-backend e guess-game-frontend
+dockerhubUser: angelicanieves
+
+db:
+  image:
+    repository: postgres
+    tag: "16"
+  storage: 1Gi
+  credentials:
+    user: postgres
+    password: secretpass
+    name: postgres
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+
+backend:
+  image:
+    repository: guess-game-backend
+    tag: "1.0.0"
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+  hpa:
+    minReplicas: 2
+    maxReplicas: 6
+    targetCPUUtilizationPercentage: 50
+    scaleDownStabilizationSeconds: 60
+
+frontend:
+  replicas: 2
+  image:
+    repository: guess-game-frontend
+    tag: "1.0.0"
+  nodePort: 30080
+  resources:
+    requests:
+      cpu: 25m
+      memory: 32Mi
+    limits:
+      memory: 128Mi

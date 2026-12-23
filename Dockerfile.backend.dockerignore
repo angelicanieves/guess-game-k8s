@@ -1,0 +1,12 @@
+.git
+.idea
+.env
+tests
+venv
+**/__pycache__
+**/*.pyc
+frontend
+nginx
+Dockerfile*
+docker-compose*.yml
+README.md

@@ -1,0 +1,82 @@
+name: guess-game
+
+services:
+  # ---------- Banco de dados ----------
+  db:
+    image: postgres:${POSTGRES_VERSION:-16}
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-secretpass}
+      POSTGRES_DB: ${DB_NAME:-postgres}
+    volumes:
+      - pgdata:/var/lib/postgresql/data      # volume nomeado = dados persistem
+    networks:
+      - db_net                               # rede privada: só o backend enxerga o banco
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-postgres}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # ---------- Backend Flask (várias réplicas) ----------
+  backend:
+    image: guess-game-backend:${BACKEND_VERSION:-1.0.0}
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+      args:
+        PYTHON_VERSION: ${PYTHON_VERSION:-3.12}
+    restart: unless-stopped
+    environment:
+      FLASK_APP: run.py
+      FLASK_DB_TYPE: postgres
+      FLASK_DB_USER: ${DB_USER:-postgres}
+      FLASK_DB_NAME: ${DB_NAME:-postgres}
+      FLASK_DB_PASSWORD: ${DB_PASSWORD:-secretpass}
+      FLASK_DB_HOST: db
+      FLASK_DB_PORT: "5432"
+    depends_on:
+      db:
+        condition: service_healthy
+    deploy:
+      replicas: ${BACKEND_REPLICAS:-3}
+    networks:
+      - db_net
+      - app_net
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 5000), 2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+  # ---------- NGINX: frontend React + proxy reverso ----------
+  frontend:
+    image: guess-game-frontend:${FRONTEND_VERSION:-1.0.0}
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+      args:
+        NODE_VERSION: ${NODE_VERSION:-18.17.0}
+        NGINX_VERSION: ${NGINX_VERSION:-1.27}
+        REACT_APP_BACKEND_URL: /api
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-8080}:80"
+    depends_on:
+      - backend
+    networks:
+      - app_net
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+networks:
+  app_net:
+  db_net:
+
+volumes:
+  pgdata:

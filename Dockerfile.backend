@@ -1,0 +1,26 @@
+ARG PYTHON_VERSION=3.12
+FROM python:${PYTHON_VERSION}-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    FLASK_APP=run.py
+
+WORKDIR /app
+
+# libpq/gcc: garantem a instalação do driver do Postgres caso não haja wheel binário
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends gcc libpq-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Código-fonte original, sem nenhuma alteração (ver .dockerignore)
+COPY . .
+
+RUN useradd --create-home appuser
+USER appuser
+
+EXPOSE 5000
+
+CMD ["flask", "run", "--host=0.0.0.0", "--port=5000"]

@@ -1,0 +1,101 @@
+# ---------- Backend (Flask) ----------
+# Sem "replicas": quem controla o número de Pods é o HPA (hpa.yaml).
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  labels:
+    app.kubernetes.io/name: backend
+    app.kubernetes.io/part-of: guess-game
+spec:
+  type: ClusterIP            # interno: só o NGINX (frontend) acessa
+  selector:
+    app.kubernetes.io/name: backend
+  ports:
+    - name: http
+      port: 5000
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  labels:
+    app.kubernetes.io/name: backend
+    app.kubernetes.io/part-of: guess-game
+spec:
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0      # atualização sem indisponibilidade
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: backend
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: backend
+        app.kubernetes.io/part-of: guess-game
+    spec:
+      enableServiceLinks: false
+      initContainers:
+        # Espera o Postgres aceitar conexões antes de subir o Flask
+        # (a aplicação conecta no banco ao iniciar).
+        - name: wait-for-db
+          image: postgres        # mesma imagem do banco (kustomization.yaml)
+          command:
+            - sh
+            - -c
+            - |
+              until pg_isready -h db -p 5432 -U "$POSTGRES_USER"; do
+                echo "aguardando o Postgres..."; sleep 2;
+              done
+          env:
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef: { name: db-credentials, key: POSTGRES_USER }
+      containers:
+        - name: backend
+          image: guess-game-backend   # nome/tag definidos em kustomization.yaml
+          ports:
+            - name: http
+              containerPort: 5000
+          env:
+            - name: FLASK_APP
+              value: run.py
+            - name: FLASK_DB_TYPE
+              value: postgres
+            - name: FLASK_DB_HOST
+              value: db
+            - name: FLASK_DB_PORT
+              value: "5432"
+            - name: FLASK_DB_NAME
+              valueFrom:
+                secretKeyRef: { name: db-credentials, key: POSTGRES_DB }
+            - name: FLASK_DB_USER
+              valueFrom:
+                secretKeyRef: { name: db-credentials, key: POSTGRES_USER }
+            - name: FLASK_DB_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: db-credentials, key: POSTGRES_PASSWORD }
+          readinessProbe:        # só recebe tráfego quando /health responde
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:         # reinicia o container se travar
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          # "requests" de CPU são obrigatórios para o HPA calcular a % de uso
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
